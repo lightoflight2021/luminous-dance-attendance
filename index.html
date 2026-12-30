@@ -1,0 +1,271 @@
+
+
+<!DOCTYPE html>
+
+<html lang="zh-Hant">
+
+<head>
+
+  <meta charset="UTF-8">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>路光舞聚打卡系統</title>
+
+  <style>
+
+    * { box-sizing: border-box; }
+
+    body {
+
+      margin: 0;
+
+      padding: 24px;
+
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+
+      background: #f5f2fb;
+
+      color: #292333;
+
+    }
+
+    .card {
+
+      max-width: 420px;
+
+      margin: 50px auto;
+
+      padding: 28px 22px;
+
+      background: white;
+
+      border-radius: 20px;
+
+      box-shadow: 0 4px 18px #0001;
+
+    }
+
+    h1 { text-align: center; color: #7650b5; }
+
+    p { text-align: center; color: #777; }
+
+    input, button {
+
+      width: 100%;
+
+      padding: 14px;
+
+      margin-top: 14px;
+
+      border-radius: 10px;
+
+      font-size: 16px;
+
+    }
+
+    input { border: 1px solid #ccc; }
+
+    button {
+
+      border: 0;
+
+      background: #7650b5;
+
+      color: white;
+
+      font-weight: bold;
+
+    }
+
+    button:disabled { opacity: .5; }
+
+    #message {
+
+      margin-top: 18px;
+
+      text-align: center;
+
+      white-space: pre-wrap;
+
+      line-height: 1.6;
+
+    }
+
+    .hidden { display: none; }
+
+  </style>
+
+</head>
+
+<body>
+
+  <main class="card">
+
+    <h1>路光舞聚</h1>
+
+    <p>員工出勤管理系統</p>
+
+    <section id="login">
+
+      <input id="email" type="email" placeholder="電子郵件">
+
+      <input id="password" type="password" placeholder="登入密碼">
+
+      <button id="loginBtn">登入系統</button>
+
+    </section>
+
+    <section id="profile" class="hidden">
+
+      <h2 id="employeeName"></h2>
+
+      <p id="employeeRole"></p>
+
+      <button id="logoutBtn">登出</button>
+
+    </section>
+
+    <div id="message">系統載入中……</div>
+
+  </main>
+
+  <script type="module">
+
+    import { initializeApp }
+
+      from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+
+    import {
+
+      getAuth, signInWithEmailAndPassword,
+
+      onAuthStateChanged, signOut
+
+    } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+
+    import {
+
+      getFirestore, doc, getDoc
+
+    } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+
+      apiKey: "AIzaSyCjn3eOwPJW5ZrxsmkH5B_XEKAbTSreSio",
+
+      authDomain: "light-of-light-55789.firebaseapp.com",
+
+      projectId: "light-of-light-55789",
+
+      storageBucket: "light-of-light-55789.firebasestorage.app",
+
+      messagingSenderId: "453548261096",
+
+      appId: "1:453548261096:web:4cabee58b11d12484a535d"
+
+    };
+
+    const app = initializeApp(firebaseConfig);
+
+    const auth = getAuth(app);
+
+    const db = getFirestore(app);
+
+    const loginArea = document.getElementById("login");
+
+    const profileArea = document.getElementById("profile");
+
+    const message = document.getElementById("message");
+
+    document.getElementById("loginBtn").onclick = async () => {
+
+      const email = document.getElementById("email").value.trim();
+
+      const password = document.getElementById("password").value;
+
+      if (!email || !password) {
+
+        message.textContent = "請輸入電子郵件及密碼。";
+
+        return;
+
+      }
+
+      message.textContent = "登入中……";
+
+      try {
+
+        await signInWithEmailAndPassword(auth, email, password);
+
+      } catch (error) {
+
+        message.textContent = "登入失敗：" + error.message;
+
+      }
+
+    };
+
+    document.getElementById("logoutBtn").onclick = () => signOut(auth);
+
+    onAuthStateChanged(auth, async (user) => {
+
+      if (!user) {
+
+        loginArea.classList.remove("hidden");
+
+        profileArea.classList.add("hidden");
+
+        message.textContent = "請使用員工帳號登入。";
+
+        return;
+
+      }
+
+      message.textContent = "正在讀取員工資料……";
+
+      try {
+
+        const ref = doc(db, "employees", user.uid);
+
+        const snapshot = await getDoc(ref);
+
+        if (!snapshot.exists() || snapshot.data().active !== true) {
+
+          await signOut(auth);
+
+          message.textContent = "找不到有效的員工資料，請聯絡管理者。";
+
+          return;
+
+        }
+
+        const employee = snapshot.data();
+
+        loginArea.classList.add("hidden");
+
+        profileArea.classList.remove("hidden");
+
+        document.getElementById("employeeName").textContent =
+
+          employee.name || "員工";
+
+        document.getElementById("employeeRole").textContent =
+
+          employee.role === "admin" ? "管理者" : "員工";
+
+        message.textContent = "登入成功！員工資料讀取完成。";
+
+      } catch (error) {
+
+        message.textContent = "讀取資料失敗：" + error.message;
+
+      }
+
+    });
+
+  </script>
+
+</body>
+
+</html>
