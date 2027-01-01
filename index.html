@@ -1,271 +1,236 @@
-
-
 <!DOCTYPE html>
-
 <html lang="zh-Hant">
-
 <head>
-
   <meta charset="UTF-8">
-
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
   <title>路光舞聚打卡系統</title>
-
   <style>
-
     * { box-sizing: border-box; }
-
     body {
-
-      margin: 0;
-
-      padding: 24px;
-
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-
-      background: #f5f2fb;
-
-      color: #292333;
-
+      margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #f5f2fb; color: #292333;
     }
-
     .card {
-
-      max-width: 420px;
-
-      margin: 50px auto;
-
-      padding: 28px 22px;
-
-      background: white;
-
-      border-radius: 20px;
-
-      box-shadow: 0 4px 18px #0001;
-
+      max-width: 440px; margin: 36px auto; padding: 26px 22px;
+      background: white; border-radius: 20px; box-shadow: 0 4px 18px #0001;
     }
-
-    h1 { text-align: center; color: #7650b5; }
-
+    h1 { text-align: center; color: #7650b5; margin-top: 4px; }
     p { text-align: center; color: #777; }
-
     input, button {
-
-      width: 100%;
-
-      padding: 14px;
-
-      margin-top: 14px;
-
-      border-radius: 10px;
-
-      font-size: 16px;
-
+      width: 100%; padding: 14px; margin-top: 14px; border-radius: 10px; font-size: 16px;
     }
-
     input { border: 1px solid #ccc; }
-
-    button {
-
-      border: 0;
-
-      background: #7650b5;
-
-      color: white;
-
-      font-weight: bold;
-
-    }
-
-    button:disabled { opacity: .5; }
-
-    #message {
-
-      margin-top: 18px;
-
-      text-align: center;
-
-      white-space: pre-wrap;
-
-      line-height: 1.6;
-
-    }
-
+    button { border: 0; background: #7650b5; color: white; font-weight: bold; cursor: pointer; }
+    button.secondary { background: #777; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    #message { margin-top: 18px; text-align: center; white-space: pre-wrap; line-height: 1.6; }
     .hidden { display: none; }
-
+    .status {
+      margin: 18px 0; padding: 16px; border-radius: 12px;
+      background: #f5f2fb; line-height: 1.8; text-align: center;
+    }
+    .punch { background: #7650b5; padding: 18px; font-size: 18px; }
   </style>
-
 </head>
-
 <body>
-
   <main class="card">
-
     <h1>路光舞聚</h1>
-
     <p>員工出勤管理系統</p>
 
     <section id="login">
-
-      <input id="email" type="email" placeholder="電子郵件">
-
-      <input id="password" type="password" placeholder="登入密碼">
-
+      <input id="email" type="email" placeholder="電子郵件" autocomplete="username">
+      <input id="password" type="password" placeholder="登入密碼" autocomplete="current-password">
       <button id="loginBtn">登入系統</button>
-
     </section>
 
     <section id="profile" class="hidden">
-
-      <h2 id="employeeName"></h2>
-
+      <h2 id="employeeName" style="text-align:center"></h2>
       <p id="employeeRole"></p>
 
-      <button id="logoutBtn">登出</button>
+      <section id="employeePanel" class="hidden">
+        <div class="status">
+          <div id="todayText"></div>
+          <div id="attendanceStatus">正在讀取今日出勤紀錄……</div>
+        </div>
+        <button id="clockInBtn" class="punch">上班打卡</button>
+        <button id="clockOutBtn" class="punch">下班打卡</button>
+      </section>
 
+      <section id="adminPanel" class="hidden">
+        <div class="status">管理者帳號已登入。管理者工時審核介面將於下一階段建置。</div>
+      </section>
+
+      <button id="logoutBtn" class="secondary">登出</button>
     </section>
 
     <div id="message">系統載入中……</div>
-
   </main>
 
   <script type="module">
-
-    import { initializeApp }
-
-      from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
     import {
-
-      getAuth, signInWithEmailAndPassword,
-
-      onAuthStateChanged, signOut
-
+      getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut
     } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-
     import {
-
-      getFirestore, doc, getDoc
-
+      getFirestore, doc, getDoc, setDoc, updateDoc, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
     const firebaseConfig = {
-
       apiKey: "AIzaSyCjn3eOwPJW5ZrxsmkH5B_XEKAbTSreSio",
-
       authDomain: "light-of-light-55789.firebaseapp.com",
-
       projectId: "light-of-light-55789",
-
       storageBucket: "light-of-light-55789.firebasestorage.app",
-
       messagingSenderId: "453548261096",
-
       appId: "1:453548261096:web:4cabee58b11d12484a535d"
-
     };
 
     const app = initializeApp(firebaseConfig);
-
     const auth = getAuth(app);
-
     const db = getFirestore(app);
 
-    const loginArea = document.getElementById("login");
+    const $ = (id) => document.getElementById(id);
+    const loginArea = $("login");
+    const profileArea = $("profile");
+    const employeePanel = $("employeePanel");
+    const adminPanel = $("adminPanel");
+    const message = $("message");
 
-    const profileArea = document.getElementById("profile");
+    let currentUser = null;
+    let todayRecordRef = null;
+    let todayRecord = null;
 
-    const message = document.getElementById("message");
+    function localDateKey() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, "0");
+      const day = String(now.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
 
-    document.getElementById("loginBtn").onclick = async () => {
+    function showTimestamp(value) {
+      if (!value || typeof value.toDate !== "function") return "尚未打卡";
+      return value.toDate().toLocaleTimeString("zh-TW", {
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+      });
+    }
 
-      const email = document.getElementById("email").value.trim();
+    function renderAttendance() {
+      const inDone = !!(todayRecord && todayRecord.clockIn);
+      const outDone = !!(todayRecord && todayRecord.clockOut);
 
-      const password = document.getElementById("password").value;
+      $("attendanceStatus").textContent =
+        `上班時間：${inDone ? showTimestamp(todayRecord.clockIn) : "尚未打卡"}\n` +
+        `下班時間：${outDone ? showTimestamp(todayRecord.clockOut) : "尚未打卡"}`;
 
+      $("clockInBtn").disabled = inDone;
+      $("clockOutBtn").disabled = !inDone || outDone;
+    }
+
+    async function loadTodayRecord() {
+      const dateKey = localDateKey();
+      $("todayText").textContent = `今日日期：${dateKey}`;
+      todayRecordRef = doc(db, "attendance", `${currentUser.uid}_${dateKey}`);
+      const snap = await getDoc(todayRecordRef);
+      todayRecord = snap.exists() ? snap.data() : null;
+      renderAttendance();
+    }
+
+    $("loginBtn").onclick = async () => {
+      const email = $("email").value.trim();
+      const password = $("password").value;
       if (!email || !password) {
-
         message.textContent = "請輸入電子郵件及密碼。";
-
         return;
-
       }
-
       message.textContent = "登入中……";
-
+      $("loginBtn").disabled = true;
       try {
-
         await signInWithEmailAndPassword(auth, email, password);
-
       } catch (error) {
-
         message.textContent = "登入失敗：" + error.message;
-
+      } finally {
+        $("loginBtn").disabled = false;
       }
-
     };
 
-    document.getElementById("logoutBtn").onclick = () => signOut(auth);
+    $("logoutBtn").onclick = () => signOut(auth);
+
+    $("clockInBtn").onclick = async () => {
+      if (!currentUser || !todayRecordRef || todayRecord) return;
+      $("clockInBtn").disabled = true;
+      message.textContent = "正在記錄上班時間……";
+      try {
+        await setDoc(todayRecordRef, {
+          employeeId: currentUser.uid,
+          dateKey: localDateKey(),
+          clockIn: serverTimestamp(),
+          clockOut: null
+        });
+        await loadTodayRecord();
+        message.textContent = "上班打卡成功！";
+      } catch (error) {
+        message.textContent = "上班打卡失敗：" + error.message;
+        $("clockInBtn").disabled = false;
+      }
+    };
+
+    $("clockOutBtn").onclick = async () => {
+      if (!currentUser || !todayRecordRef || !todayRecord || todayRecord.clockOut) return;
+      $("clockOutBtn").disabled = true;
+      message.textContent = "正在記錄下班時間……";
+      try {
+        await updateDoc(todayRecordRef, { clockOut: serverTimestamp() });
+        await loadTodayRecord();
+        message.textContent = "下班打卡成功！";
+      } catch (error) {
+        message.textContent = "下班打卡失敗：" + error.message;
+        $("clockOutBtn").disabled = false;
+      }
+    };
 
     onAuthStateChanged(auth, async (user) => {
-
+      currentUser = user;
       if (!user) {
-
         loginArea.classList.remove("hidden");
-
         profileArea.classList.add("hidden");
-
+        employeePanel.classList.add("hidden");
+        adminPanel.classList.add("hidden");
         message.textContent = "請使用員工帳號登入。";
-
         return;
-
       }
 
       message.textContent = "正在讀取員工資料……";
-
       try {
+        const employeeRef = doc(db, "employees", user.uid);
+        const employeeSnap = await getDoc(employeeRef);
 
-        const ref = doc(db, "employees", user.uid);
-
-        const snapshot = await getDoc(ref);
-
-        if (!snapshot.exists() || snapshot.data().active !== true) {
-
+        if (!employeeSnap.exists() || employeeSnap.data().active !== true) {
           await signOut(auth);
-
           message.textContent = "找不到有效的員工資料，請聯絡管理者。";
-
           return;
-
         }
 
-        const employee = snapshot.data();
-
+        const employee = employeeSnap.data();
         loginArea.classList.add("hidden");
-
         profileArea.classList.remove("hidden");
+        $("employeeName").textContent = employee.name || "員工";
 
-        document.getElementById("employeeName").textContent =
-
-          employee.name || "員工";
-
-        document.getElementById("employeeRole").textContent =
-
-          employee.role === "admin" ? "管理者" : "員工";
-
-        message.textContent = "登入成功！員工資料讀取完成。";
-
+        if (employee.role === "admin") {
+          $("employeeRole").textContent = "管理者";
+          employeePanel.classList.add("hidden");
+          adminPanel.classList.remove("hidden");
+          message.textContent = "管理者登入成功。";
+        } else {
+          $("employeeRole").textContent = "員工";
+          adminPanel.classList.add("hidden");
+          employeePanel.classList.remove("hidden");
+          await loadTodayRecord();
+          message.textContent = "登入成功，請依實際上下班時間打卡。";
+        }
       } catch (error) {
-
         message.textContent = "讀取資料失敗：" + error.message;
-
       }
-
     });
-
   </script>
-
 </body>
-
 </html>
